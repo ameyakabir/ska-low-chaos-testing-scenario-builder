@@ -1,0 +1,89 @@
+[
+  {
+    "name": "Nominal: Assign → Configure → Scan → Abort",
+    "description": "Baseline. No faults; Abort after Scan. CSP and SDP abort cleanly and TMC aggregates to ABORTED.",
+    "run_through": "Scan", "abort": "after",
+    "faults": [],
+    "expected_tmc_final": "ABORTED"
+  },
+  {
+    "name": "CSP Configure failure → TMC FAULT",
+    "description": "CSP Configure LRC fails (e.g. 'Receive addresses is empty'). With policy FAULT, TMC moves to FAULT while SDP is already READY.",
+    "run_through": "Configure", "abort": "none", "tmc_failure_policy": "FAULT",
+    "faults": [{"target": "CSP", "command": "Configure", "outcome": "fail"}],
+    "expected_tmc_final": "FAULT"
+  },
+  {
+    "name": "CSP Configure failure → TMC stuck CONFIGURING",
+    "description": "Same CSP Configure failure, but policy STUCK reproduces the observed behaviour where TMC remains CONFIGURING.",
+    "run_through": "Configure", "abort": "none", "tmc_failure_policy": "STUCK",
+    "faults": [{"target": "CSP", "command": "Configure", "outcome": "fail"}],
+    "expected_tmc_final": "CONFIGURING"
+  },
+  {
+    "name": "SDP Configure failure → Restart recovery",
+    "description": "SDP Configure fails and TMC goes FAULT. Restart recovery aborts the healthy CSP branch, restarts both leaves and releases the subarray to EMPTY.",
+    "run_through": "Configure", "abort": "none", "tmc_failure_policy": "FAULT", "recovery": "restart",
+    "faults": [{"target": "SDP", "command": "Configure", "outcome": "fail"}],
+    "expected_tmc_final": "EMPTY", "expected_recovered": true
+  },
+  {
+    "name": "CSP Abort timeout, SDP Abort succeeds",
+    "description": "CSP Abort LRC hangs and TMC's polling budget expires; SDP reaches ABORTED. Partial success is reported, TMC goes FAULT.",
+    "run_through": "Scan", "abort": "after", "tmc_failure_policy": "FAULT",
+    "faults": [{"target": "CSP", "command": "Abort", "outcome": "hang"}],
+    "expected_tmc_final": "FAULT"
+  },
+  {
+    "name": "SDP Abort timeout → TMC stuck ABORTING",
+    "description": "SDP Abort hangs while CSP aborts. Policy STUCK reproduces TMC remaining ABORTING.",
+    "run_through": "Scan", "abort": "after", "tmc_failure_policy": "STUCK",
+    "faults": [{"target": "SDP", "command": "Abort", "outcome": "hang"}],
+    "expected_tmc_final": "ABORTING"
+  },
+  {
+    "name": "Both downstream Aborts time out",
+    "description": "CSP and SDP Abort LRCs both hang. TMC goes FAULT; both leaves are left ABORTING.",
+    "run_through": "Scan", "abort": "after", "tmc_failure_policy": "FAULT",
+    "faults": [
+      {"target": "CSP", "command": "Abort", "outcome": "hang"},
+      {"target": "SDP", "command": "Abort", "outcome": "hang"}
+    ],
+    "expected_tmc_final": "FAULT"
+  },
+  {
+    "name": "TMC→CSP communication loss during Abort → retry recovers",
+    "description": "First Abort to CSP hits ConnectionFailed (CSP stays SCANNING). Communication is restored after one attempt; a retry aborts CSP and TMC aggregates to ABORTED.",
+    "run_through": "Scan", "abort": "after", "tmc_failure_policy": "STUCK", "recovery": "retry",
+    "faults": [{"target": "CSP", "command": "Abort", "outcome": "unavailable", "clears_after_attempts": 1}],
+    "expected_tmc_final": "ABORTED", "expected_recovered": true
+  },
+  {
+    "name": "Late CSP Configure completion after TMC timeout",
+    "description": "CSP Configure takes 5 polls but TMC gives up after 3. CSP later reaches READY while TMC is FAULT - an expected-versus-actual state mismatch.",
+    "run_through": "Configure", "abort": "none", "tmc_failure_policy": "FAULT", "timeout_polls": 3,
+    "faults": [{"target": "CSP", "command": "Configure", "outcome": "delayed", "delay_polls": 5}],
+    "expected_tmc_final": "FAULT"
+  },
+  {
+    "name": "Abort during slow CSP Configure",
+    "description": "Abort is issued 2 polls into a slow CSP Configure. The in-flight Configure LRC is ABORTED and both leaves abort cleanly.",
+    "run_through": "Configure", "abort": "during", "abort_after_polls": 2, "timeout_polls": 6,
+    "faults": [{"target": "CSP", "command": "Configure", "outcome": "delayed", "delay_polls": 5}],
+    "expected_tmc_final": "ABORTED"
+  },
+  {
+    "name": "MCCS unavailable during AssignResources",
+    "description": "The MCCS prerequisite check fails, so TMC never fans out to CSP/SDP and goes FAULT.",
+    "run_through": "Scan", "abort": "none", "tmc_failure_policy": "FAULT",
+    "faults": [{"target": "MCCS", "command": "AssignResources", "outcome": "unavailable"}],
+    "expected_tmc_final": "FAULT"
+  },
+  {
+    "name": "Delayed CSP Abort completes late → Restart recovery",
+    "description": "CSP Abort takes 5 polls; TMC times out after 3 and goes FAULT. CSP later reaches ABORTED, after which Restart releases both leaves and TMC to EMPTY.",
+    "run_through": "Scan", "abort": "after", "tmc_failure_policy": "FAULT", "recovery": "restart",
+    "faults": [{"target": "CSP", "command": "Abort", "outcome": "delayed", "delay_polls": 5}],
+    "expected_tmc_final": "EMPTY", "expected_recovered": true
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "scenario_id": "csp-assignresources-unavailable",
+    "name": "CSP communication failure during AssignResources",
+    "description": "Inject an unavailable TMC-to-CSP link during AssignResources.",
+    "source": "TMC", "target": "CSP", "operation": "AssignResources",
+    "fault_mode": "unavailable"
+  },
+  {
+    "scenario_id": "csp-configure-timeout",
+    "name": "CSP Configure timeout",
+    "description": "Simulate a timeout on the TMC-to-CSP path during Configure.",
+    "source": "TMC", "target": "CSP", "operation": "Configure",
+    "fault_mode": "timeout"
+  },
+  {
+    "scenario_id": "sdp-communication-loss",
+    "name": "SDP communication loss",
+    "description": "Simulate TMC-to-SDP communication loss during Configure.",
+    "source": "TMC", "target": "SDP", "operation": "Configure",
+    "fault_mode": "unavailable"
+  },
+  {
+    "scenario_id": "mccs-device-unavailable",
+    "name": "MCCS endpoint unavailable",
+    "description": "Simulate an unavailable TMC-to-MCCS endpoint during Configure.",
+    "source": "TMC", "target": "MCCS", "operation": "Configure",
+    "fault_mode": "unavailable"
+  }
+]

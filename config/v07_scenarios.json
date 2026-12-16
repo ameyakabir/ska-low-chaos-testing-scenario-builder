@@ -1,0 +1,144 @@
+[
+  {
+    "name": "Full lifecycle: Assign → Configure → Scan (3 polls) → EndScan → End → ReleaseAllResources",
+    "description": "Nominal 3-branch MCCS subarray run through the full simplified lifecycle with a scan duration. MCCS stations/beams are released back to the pool at the end.",
+    "mode": "session",
+    "session": {
+      "name": "Full lifecycle",
+      "run_through": "ReleaseAllResources",
+      "scan_duration_polls": 3,
+      "mccs_mode": "subarray",
+      "expected_tmc_final": "EMPTY"
+    }
+  },
+  {
+    "name": "Payload: CSP Configure 'Receive addresses is empty' → TMC stuck CONFIGURING",
+    "description": "Simulated payload validation with an empty csp.receive_addresses. CSP accepts Configure then fails; with the STUCK policy TMC remains CONFIGURING, as seen in integration testing.",
+    "mode": "session",
+    "session": {
+      "name": "Receive addresses empty (stuck)",
+      "run_through": "Configure",
+      "tmc_failure_policy": "STUCK",
+      "payload_validation": true,
+      "payload_overrides": {"Configure": {"csp": {"receive_addresses": []}}},
+      "expected_tmc_final": "CONFIGURING"
+    }
+  },
+  {
+    "name": "Payload: 'Receive addresses is empty' → TMC FAULT → ObsReset recovers to IDLE",
+    "description": "Same payload fault with the FAULT policy. ObsReset recovery aborts the READY leaf, resets CSP (FAULT) and SDP (ABORTED) to IDLE and keeps resources. The payload is still invalid, so a re-Configure would fail again.",
+    "mode": "session",
+    "session": {
+      "name": "Receive addresses empty (ObsReset)",
+      "run_through": "Configure",
+      "tmc_failure_policy": "FAULT",
+      "recovery": "obsreset",
+      "payload_validation": true,
+      "payload_overrides": {"Configure": {"csp": {"receive_addresses": []}}},
+      "expected_tmc_final": "IDLE",
+      "expected_recovered": true
+    }
+  },
+  {
+    "name": "Payload: CSP subarray configuration undefined → AssignResources fails → Restart",
+    "description": "Simulates an environment where the CSP subarray configuration is undefined. CSP AssignResources fails, TMC goes FAULT and Restart recovery releases everything to EMPTY.",
+    "mode": "session",
+    "session": {
+      "name": "CSP config undefined",
+      "run_through": "AssignResources",
+      "recovery": "restart",
+      "payload_validation": true,
+      "payload_overrides": {"AssignResources": {"csp": {"subarray_config_defined": false}}},
+      "expected_tmc_final": "EMPTY",
+      "expected_recovered": true
+    }
+  },
+  {
+    "name": "CSP EndScan hang → TMC FAULT → ObsReset aborts the hung LRC and recovers",
+    "description": "CSP EndScan never completes. TMC times out and goes FAULT. ObsReset recovery aborts the in-flight EndScan LRC, aborts both leaves and resets them to IDLE.",
+    "mode": "session",
+    "session": {
+      "name": "EndScan hang",
+      "run_through": "EndScan",
+      "recovery": "obsreset",
+      "faults": [{"target": "CSP", "command": "EndScan", "outcome": "hang"}],
+      "expected_tmc_final": "IDLE",
+      "expected_recovered": true
+    }
+  },
+  {
+    "name": "MCCS ReleaseAllResources fails → stations stay allocated",
+    "description": "MCCS fails to release. TMC goes FAULT and the MCCS station/beam allocation is still held in the pool, which would block a later subarray from using those stations.",
+    "mode": "session",
+    "session": {
+      "name": "MCCS release failure",
+      "run_through": "ReleaseAllResources",
+      "mccs_mode": "subarray",
+      "faults": [{"target": "MCCS", "command": "ReleaseAllResources", "outcome": "fail"}],
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "Interleaved race: simultaneous AssignResources for MCCS station 2 (subarray-01 wins)",
+    "description": "Both subarrays start at tick 0 and request station 2. Same-tick submissions are ordered by configuration, so subarray-01 wins and subarray-02's MCCS AssignResources is REJECTED.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Station race (01 wins)",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "mccs_mode": "subarray", "mccs_stations": [1, 2], "mccs_beams": [1], "expected_tmc_final": "SCANNING"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "mccs_mode": "subarray", "mccs_stations": [2, 3], "mccs_beams": [2], "expected_tmc_final": "FAULT"}
+      ]
+    }
+  },
+  {
+    "name": "Interleaved race reversed: subarray-01 starts 1 poll late (subarray-02 wins)",
+    "description": "Same contention, but subarray-01 starts one poll later, so subarray-02 claims station 2 first. Shows the race outcome is decided by timing, deterministically.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Station race (02 wins)",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "start_after_polls": 1, "mccs_mode": "subarray", "mccs_stations": [1, 2], "mccs_beams": [1], "expected_tmc_final": "FAULT"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "mccs_mode": "subarray", "mccs_stations": [2, 3], "mccs_beams": [2], "expected_tmc_final": "SCANNING"}
+      ]
+    }
+  },
+  {
+    "name": "Interleaved: Abort subarray-01 while subarray-02 is still configuring",
+    "description": "subarray-01 runs to Scan and Aborts at tick 3. subarray-02's CSP Configure takes 4 polls, so the Abort happens mid-Configure on the shared clock. Neither subarray disturbs the other.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Abort during peer Configure",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "run_through": "Scan", "abort": "after", "mccs_mode": "subarray", "mccs_stations": [1, 2], "mccs_beams": [1], "expected_tmc_final": "ABORTED"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "run_through": "Configure", "timeout_polls": 5, "mccs_mode": "subarray", "mccs_stations": [3, 4], "mccs_beams": [2],
+         "faults": [{"target": "CSP", "command": "Configure", "outcome": "delayed", "delay_polls": 4}], "expected_tmc_final": "READY"}
+      ]
+    }
+  },
+  {
+    "name": "Interleaved: Restart on subarray-01 frees stations that subarray-02 then claims",
+    "description": "subarray-01's CSP Configure fails; Restart recovery releases stations 1-2 by tick 4. subarray-02 starts at tick 6, requests station 2 and succeeds.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Resource hand-over after Restart",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "run_through": "Configure", "recovery": "restart", "mccs_mode": "subarray", "mccs_stations": [1, 2], "mccs_beams": [1],
+         "faults": [{"target": "CSP", "command": "Configure", "outcome": "fail"}], "expected_tmc_final": "EMPTY", "expected_recovered": true},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "start_after_polls": 6, "mccs_mode": "subarray", "mccs_stations": [2, 3], "mccs_beams": [1], "expected_tmc_final": "SCANNING"}
+      ]
+    }
+  },
+  {
+    "name": "Interleaved: hung LRC in subarray-01 does not affect subarray-02's Abort",
+    "description": "subarray-01's CSP Configure hangs (TMC FAULT, LRC stays IN_PROGRESS on the shared executor). subarray-02 Aborts after Scan; its Abort only touches its own LRCs.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Shared-executor hang isolation",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "run_through": "Configure", "mccs_mode": "subarray", "mccs_stations": [1, 2], "mccs_beams": [1],
+         "faults": [{"target": "CSP", "command": "Configure", "outcome": "hang"}], "expected_tmc_final": "FAULT"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "run_through": "Scan", "abort": "after", "mccs_mode": "subarray", "mccs_stations": [3, 4], "mccs_beams": [2], "expected_tmc_final": "ABORTED"}
+      ]
+    }
+  }
+]

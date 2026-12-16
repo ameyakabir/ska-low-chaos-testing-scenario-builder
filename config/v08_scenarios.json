@@ -1,0 +1,152 @@
+[
+  {
+    "name": "Pinned nominal: Assign → Configure → Scan 10 s (auto-ends) → End → Release",
+    "description": "ska-low-32.5.0 profile with BADGER-shaped payloads, 1 poll = 1 s. The scan ends by itself after 10 s (ADR-132) so EndScan is not sent. Every TMC command reports [0, \"Command Completed\"].",
+    "mode": "session",
+    "session": {
+      "name": "Pinned nominal lifecycle",
+      "release_profile": "ska-low-32.5.0",
+      "poll_interval_ms": 1000, "timeout_polls": 70, "abort_timeout_polls": 60,
+      "run_through": "ReleaseAllResources", "scan_duration_polls": 10,
+      "mccs_mode": "subarray", "payload_validation": true,
+      "expected_tmc_final": "EMPTY"
+    }
+  },
+  {
+    "name": "BADGER mccs_fault_injection: MCCS OFF → Configure → TMC FAULT → Restart",
+    "description": "Mirrors tests/low_new/features/mccs_fault_injection.feature: MCCS devState goes OFF after AssignResources, Configure is NOT_ALLOWED on MCCS, TMC goes FAULT; the test teardown's Restart returns the subarray to EMPTY.",
+    "mode": "session",
+    "session": {
+      "name": "MCCS OFF fault injection",
+      "release_profile": "ska-low-32.5.0",
+      "run_through": "Configure", "mccs_mode": "subarray", "recovery": "restart",
+      "events": [{"at_poll": 1, "action": "dev_state", "target": "MCCS", "value": "OFF"}],
+      "expected_tmc_final": "EMPTY", "expected_recovered": true
+    }
+  },
+  {
+    "name": "CSP Configure takes 75 s > TMC CommandTimeOutDefault 70 s → FAULT, then late completion",
+    "description": "Real chart timeouts (SubarrayNode 70 s). TMC gives up at 70 s and goes FAULT; CSP finishes at 75 s, leaving CSP READY while TMC is FAULT.",
+    "mode": "session",
+    "session": {
+      "name": "CSP Configure exceeds TMC timeout",
+      "release_profile": "ska-low-32.5.0",
+      "poll_interval_ms": 1000, "timeout_polls": 70, "late_window_polls": 10,
+      "run_through": "Configure",
+      "faults": [{"target": "CSP", "command": "Configure", "outcome": "delayed", "delay_polls": 75}],
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "SDP Abort slower than TMC AbortCommandTimeOut (60 s) → TMC FAULT",
+    "description": "SDP needs 65 s to abort; TMC's Abort budget is 60 s (chart AbortCommandTimeOut), so the Abort is reported FAILED and TMC goes FAULT although SDP later reaches ABORTED.",
+    "mode": "session",
+    "session": {
+      "name": "Slow SDP Abort",
+      "release_profile": "ska-low-32.5.0",
+      "poll_interval_ms": 1000, "timeout_polls": 70, "abort_timeout_polls": 60, "late_window_polls": 10,
+      "run_through": "Scan", "abort": "after",
+      "faults": [{"target": "SDP", "command": "Abort", "outcome": "delayed", "delay_polls": 65}],
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "Timed Abort 8 s into a 15 s scan",
+    "description": "Abort fires mid-scan (timed event), before the scan would auto-end. All subsystems reach ABORTED.",
+    "mode": "session",
+    "session": {
+      "name": "Abort mid-scan",
+      "release_profile": "ska-low-32.5.0",
+      "poll_interval_ms": 1000, "scan_duration_polls": 15, "mccs_mode": "subarray",
+      "events": [{"at_poll": 11, "action": "abort"}],
+      "expected_tmc_final": "ABORTED"
+    }
+  },
+  {
+    "name": "TMC stuck CONFIGURING: CSP firmware invalid, TMC never reports a result",
+    "description": "CSP Configure fails on an invalid firmware value (ska-low unhappy_path). With the STUCK policy TMC remains CONFIGURING and its Configure LRC never finishes.",
+    "mode": "session",
+    "session": {
+      "name": "Stuck CONFIGURING on bad firmware",
+      "release_profile": "ska-low-32.5.0",
+      "run_through": "Configure", "tmc_failure_policy": "STUCK", "payload_validation": true,
+      "payload_overrides": {"Configure": {"csp": {"lowcbf": {"vis": {"fsp": {"firmware": "i_am_not_a_version"}}}}}},
+      "expected_tmc_final": "CONFIGURING"
+    }
+  },
+  {
+    "name": "TMC rejects Configure with a Mid interface URI (stays IDLE)",
+    "description": "TMC-level payload validation refuses the command before any fan-out: the TMC LRC returns REJECTED and obsState stays IDLE.",
+    "mode": "session",
+    "session": {
+      "name": "Wrong Configure interface",
+      "release_profile": "ska-low-32.5.0",
+      "run_through": "Configure", "payload_validation": true,
+      "payload_overrides": {"Configure": {"interface": "https://schema.skao.int/ska-mid-tmc-configure/4.0"}},
+      "expected_tmc_final": "IDLE"
+    }
+  },
+  {
+    "name": "SDP Configure scan_type not in the execution block → FAULT",
+    "description": "Cross-payload rule: Configure asks SDP for scan type 'science9' that AssignResources never defined.",
+    "mode": "session",
+    "session": {
+      "name": "Undefined scan_type",
+      "release_profile": "ska-low-32.5.0",
+      "run_through": "Configure", "payload_validation": true,
+      "payload_overrides": {"Configure": {"sdp": {"scan_type": "science9"}}},
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "BADGER two_subarrays: MCCS-only observation (CSP and SDP stay IDLE)",
+    "description": "Mirrors two_subarrays.feature:99-117: only MCCS takes part in Configure and Scan; CSP and SDP must never leave IDLE.",
+    "mode": "session",
+    "session": {
+      "name": "MCCS-only observation",
+      "release_profile": "ska-low-32.5.0",
+      "run_through": "Scan", "scan_duration_polls": 3, "mccs_mode": "subarray",
+      "observing_subsystems": ["MCCS"],
+      "expected_tmc_final": "READY"
+    }
+  },
+  {
+    "name": "BADGER two_subarrays: same station and aperture on two subarrays → both IDLE",
+    "description": "Mirrors two_subarrays.feature:62-74. Under the pinned profile MCCS shares station 1 instead of rejecting it (contrast with the v0.7 simplified race presets).",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Shared station (pinned)",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "release_profile": "ska-low-32.5.0", "run_through": "AssignResources", "mccs_mode": "subarray", "mccs_stations": [1], "mccs_beams": [1], "expected_tmc_final": "IDLE"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "release_profile": "ska-low-32.5.0", "run_through": "AssignResources", "mccs_mode": "subarray", "mccs_stations": [1], "mccs_beams": [1], "expected_tmc_final": "IDLE"}
+      ]
+    }
+  },
+  {
+    "name": "BADGER two_subarrays: Abort subarray-01 while subarray-02 configures",
+    "description": "Mirrors two_subarrays.feature:44-55: subarray-01 ABORTED, subarray-02 CONFIGURING → READY unaffected.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Abort #1 during Configure #2 (pinned)",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "release_profile": "ska-low-32.5.0", "run_through": "Configure", "abort": "after", "mccs_mode": "subarray", "mccs_stations": [1], "mccs_beams": [1], "expected_tmc_final": "ABORTED"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "release_profile": "ska-low-32.5.0", "run_through": "Configure", "timeout_polls": 6, "mccs_mode": "subarray", "mccs_stations": [2], "mccs_beams": [1],
+         "faults": [{"target": "CSP", "command": "Configure", "outcome": "delayed", "delay_polls": 4}], "expected_tmc_final": "READY"}
+      ]
+    }
+  },
+  {
+    "name": "Interleaved: subarray-01 aborts mid-scan while subarray-02 loses CSP contact",
+    "description": "Timed events in two subarrays on one clock: subarray-01 aborts 3 polls into its scan; subarray-02 loses CSP communication during Configure, times out and goes FAULT.",
+    "mode": "interleaved",
+    "parallel": {
+      "name": "Timed events in two subarrays",
+      "subarrays": [
+        {"name": "subarray-01", "subarray_id": "subarray-01", "release_profile": "ska-low-32.5.0", "scan_duration_polls": 10, "mccs_mode": "subarray", "mccs_stations": [1], "mccs_beams": [1],
+         "events": [{"at_poll": 6, "action": "abort"}], "expected_tmc_final": "ABORTED"},
+        {"name": "subarray-02", "subarray_id": "subarray-02", "release_profile": "ska-low-32.5.0", "run_through": "Configure", "mccs_mode": "subarray", "mccs_stations": [2], "mccs_beams": [1],
+         "events": [{"at_poll": 2, "action": "comm_loss", "target": "CSP"}], "expected_tmc_final": "FAULT"}
+      ]
+    }
+  }
+]

@@ -1,0 +1,180 @@
+[
+  {
+    "name": "3-Branch Full MCCS Subarray: Nominal Assign \u2192 Configure \u2192 Scan \u2192 Abort",
+    "description": "MCCS participates as a full subarray LRC branch alongside CSP and SDP. All 3 reach SCANNING and abort cleanly to ABORTED.",
+    "mode": "single_mccs",
+    "session": {
+      "name": "3-Branch Full MCCS Nominal",
+      "subarray_id": "subarray-01",
+      "run_through": "Scan",
+      "abort": "after",
+      "mccs_mode": "subarray",
+      "mccs_stations": [
+        1,
+        2
+      ],
+      "mccs_beams": [
+        1
+      ],
+      "faults": [],
+      "expected_tmc_final": "ABORTED"
+    }
+  },
+  {
+    "name": "MCCS Subarray Configure timeout \u2192 TMC FAULT (CSP & SDP READY)",
+    "description": "MCCS subarray Configure LRC hangs while CSP and SDP reach READY. Partial Configure is reported and TMC moves to FAULT.",
+    "mode": "single_mccs",
+    "session": {
+      "name": "MCCS Subarray Configure Hang",
+      "subarray_id": "subarray-01",
+      "run_through": "Configure",
+      "abort": "none",
+      "mccs_mode": "subarray",
+      "tmc_failure_policy": "FAULT",
+      "faults": [
+        {
+          "target": "MCCS",
+          "command": "Configure",
+          "outcome": "hang"
+        }
+      ],
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "MCCS AdminMode OFFLINE blocks AssignResources",
+    "description": "MCCS adminMode is OFFLINE; operational gate rejects MCCS AssignResources while CSP/SDP reach IDLE, propagating FAULT to TMC.",
+    "mode": "single_mccs",
+    "session": {
+      "name": "MCCS AdminMode OFFLINE",
+      "subarray_id": "subarray-01",
+      "run_through": "AssignResources",
+      "abort": "none",
+      "mccs_mode": "subarray",
+      "admin_modes": {
+        "MCCS": "OFFLINE"
+      },
+      "tmc_failure_policy": "FAULT",
+      "faults": [],
+      "expected_tmc_final": "FAULT"
+    }
+  },
+  {
+    "name": "Leaf-Node Fan-Out: CSP_LEAF Configure fail \u2192 Restart recovery",
+    "description": "Sub-branch fan-out enabled (CSP_LEAF, SDP_LEAF, MCCS_BEAM). CSP_LEAF Configure fails; Restart recovery releases all sub-branches and parent subarrays to EMPTY.",
+    "mode": "single_mccs",
+    "session": {
+      "name": "Leaf-Node Fan-Out Restart",
+      "subarray_id": "subarray-01",
+      "run_through": "Configure",
+      "abort": "none",
+      "mccs_mode": "subarray",
+      "leaf_node_fanout": true,
+      "tmc_failure_policy": "FAULT",
+      "recovery": "restart",
+      "faults": [
+        {
+          "target": "CSP_LEAF",
+          "command": "Configure",
+          "outcome": "fail"
+        }
+      ],
+      "expected_tmc_final": "EMPTY",
+      "expected_recovered": true
+    }
+  },
+  {
+    "name": "Parallel Subarrays: Fault isolation (Subarray 01 Abort hang vs Subarray 02 nominal)",
+    "description": "Subarray 01 suffers a CSP Abort hang and enters FAULT, while Subarray 02 (using disjoint MCCS stations [3, 4]) completes Scan and Aborts cleanly to ABORTED.",
+    "mode": "parallel",
+    "multi": {
+      "name": "Parallel Fault Isolation",
+      "description": "Fault in subarray-01 does not impact subarray-02.",
+      "subarrays": [
+        {
+          "name": "Subarray 01 (CSP Abort hang)",
+          "subarray_id": "subarray-01",
+          "run_through": "Scan",
+          "abort": "after",
+          "mccs_mode": "subarray",
+          "mccs_stations": [
+            1,
+            2
+          ],
+          "mccs_beams": [
+            1
+          ],
+          "tmc_failure_policy": "FAULT",
+          "faults": [
+            {
+              "target": "CSP",
+              "command": "Abort",
+              "outcome": "hang"
+            }
+          ],
+          "expected_tmc_final": "FAULT"
+        },
+        {
+          "name": "Subarray 02 (Nominal)",
+          "subarray_id": "subarray-02",
+          "run_through": "Scan",
+          "abort": "after",
+          "mccs_mode": "subarray",
+          "mccs_stations": [
+            3,
+            4
+          ],
+          "mccs_beams": [
+            2
+          ],
+          "faults": [],
+          "expected_tmc_final": "ABORTED"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Parallel Subarrays: MCCS station contention rejects Subarray 02 AssignResources",
+    "description": "Subarray 01 claims MCCS stations [1, 2] and reaches SCANNING. Subarray 02 requests overlapping station 2, causing MCCS to REJECT AssignResources and fault Subarray 02 without disturbing Subarray 01.",
+    "mode": "parallel",
+    "multi": {
+      "name": "Parallel MCCS Contention",
+      "description": "Shared station allocation conflict across subarrays.",
+      "subarrays": [
+        {
+          "name": "Subarray 01 (Owns stations 1, 2)",
+          "subarray_id": "subarray-01",
+          "run_through": "Scan",
+          "abort": "none",
+          "mccs_mode": "subarray",
+          "mccs_stations": [
+            1,
+            2
+          ],
+          "mccs_beams": [
+            1
+          ],
+          "faults": [],
+          "expected_tmc_final": "SCANNING"
+        },
+        {
+          "name": "Subarray 02 (Contends for station 2)",
+          "subarray_id": "subarray-02",
+          "run_through": "AssignResources",
+          "abort": "none",
+          "mccs_mode": "subarray",
+          "mccs_stations": [
+            2,
+            3
+          ],
+          "mccs_beams": [
+            2
+          ],
+          "tmc_failure_policy": "FAULT",
+          "faults": [],
+          "expected_tmc_final": "FAULT"
+        }
+      ]
+    }
+  }
+]

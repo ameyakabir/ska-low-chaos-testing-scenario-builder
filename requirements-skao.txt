@@ -1,0 +1,2 @@
+# Optional release-pinned validator; install using the SKAO Python package index.
+ska-telmodel==1.33.0
